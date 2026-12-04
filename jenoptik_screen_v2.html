@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jenoptik VOTAN — Data Record Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{--panel:#c3c7cb;--panel-dark:#b4b8bd;--field:#e9ecef;--fb:#8a9199;--ink:#1b1f24;--ink-soft:#3d444c;--tab:#c9cdd2;--tab-active:#eef1f4;--line:#9aa0a7;--green:#3fb549;--title:#0b3d2e;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:#4a4f55;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:var(--ink);padding:12px;}
+  .toolbar{max-width:1240px;margin:0 auto 10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .up-btn{background:#2f6fb0;color:#fff;font-size:13px;font-weight:600;padding:8px 15px;border:none;border-radius:6px;cursor:pointer;}
+  .up-btn:hover{background:#255a90;} #pdfInput{display:none;}
+  .up-status{color:#cfd6dd;font-size:12px;}
+  .machine{max-width:1240px;margin:0 auto;background:var(--panel);border:2px solid #7d8288;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.5);overflow:hidden;}
+  .titlebar{background:linear-gradient(#2f3a44,#1e262e);color:#dfe6ec;padding:6px 13px;font-size:12.5px;font-weight:600;display:flex;justify-content:space-between;}
+  .titlebar .brand{color:#8fd14f;font-weight:700;}
+  .menubar{background:var(--panel-dark);border-bottom:1px solid var(--line);padding:4px 12px;font-size:12px;color:var(--ink-soft);display:flex;gap:16px;}
+  .rec-head{padding:10px 14px 6px;display:flex;flex-direction:column;gap:6px;}
+  .rec-line{display:flex;align-items:center;gap:10px;font-size:12px;}
+  .rec-line label{width:140px;color:var(--ink-soft);}
+  .rec-val{background:var(--field);border:1px solid var(--fb);border-radius:2px;padding:2px 9px;min-width:200px;text-align:center;color:#20303a;}
+  .toprow{display:flex;flex-wrap:wrap;gap:20px;align-items:center;padding:5px 14px 10px;font-size:11.5px;color:var(--ink-soft);border-bottom:1px solid var(--line);}
+  .toprow .cell{display:flex;align-items:center;gap:6px;}
+  .mini{background:var(--field);border:1px solid var(--fb);border-radius:2px;padding:1px 7px;min-width:42px;text-align:center;}
+  .onpill{background:var(--green);color:#08300c;font-weight:700;font-size:9px;padding:1px 6px;border-radius:2px;}
+  .offpill{background:#aeb4ba;color:#333;font-weight:700;font-size:9px;padding:1px 6px;border-radius:2px;}
+  .body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;padding:12px 14px;}
+  .frame{border:1px solid var(--line);border-radius:3px;background:var(--panel);}
+  .frame-title{font-size:11px;color:var(--ink-soft);padding:4px 9px;border-bottom:1px solid var(--line);background:var(--panel-dark);font-weight:600;}
+  table.rh{width:100%;border-collapse:collapse;font-size:10.5px;}
+  table.rh th{background:var(--panel-dark);color:var(--ink-soft);font-weight:600;padding:4px 3px;border:1px solid var(--line);font-size:9.5px;line-height:1.1;vertical-align:bottom;}
+  table.rh td{border:1px solid var(--line);padding:2px 3px;text-align:center;}
+  table.rh td.idcell{background:#e7cf9a;font-weight:700;color:#5a4a1e;}
+  table.rh td .box{background:var(--field);border:1px solid var(--fb);border-radius:2px;padding:1px 4px;display:inline-block;min-width:28px;}
+  .tabwrap{display:flex;flex-direction:column;}
+  .tabs{display:flex;flex-wrap:wrap;background:var(--panel-dark);border-bottom:1px solid var(--line);padding:0 2px;}
+  .tab{font-size:11px;padding:6px 11px;border:1px solid var(--line);border-bottom:none;background:var(--tab);cursor:pointer;color:var(--ink-soft);border-radius:4px 4px 0 0;margin:3px 1px 0;user-select:none;}
+  .tab.active{background:var(--tab-active);color:#0b2d4a;font-weight:700;box-shadow:0 -2px 0 #2f6fb0 inset;}
+  .tabclose{color:#b23;font-weight:700;margin-right:3px;}
+  .panel-body{padding:12px 13px;min-height:400px;overflow-x:auto;}
+  .panel-h{font-size:12.5px;font-weight:700;color:var(--title);margin:0 0 10px;}
+  .kv{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;font-size:11.5px;border-bottom:1px dotted #a9afb6;}
+  .kv:last-child{border-bottom:none;}
+  .kv .k{color:var(--ink-soft);} .kv .v{background:var(--field);border:1px solid var(--fb);border-radius:2px;padding:1px 9px;min-width:60px;text-align:center;}
+  .grp{border:1px solid var(--line);border-radius:3px;margin-bottom:10px;}
+  .grp-t{font-size:10.5px;font-weight:700;color:#0b2d73;background:#eef4ff;padding:3px 8px;border-bottom:1px solid var(--line);}
+  .grp-b{padding:6px 9px;}
+  .subt{width:100%;border-collapse:collapse;font-size:10px;}
+  .subt th{background:var(--panel-dark);color:var(--ink-soft);font-weight:700;padding:3px;border:1px solid var(--line);font-size:9px;}
+  .subt td{border:1px solid var(--line);padding:3px 4px;text-align:center;background:var(--field);}
+  .subt td.idc{background:#e7cf9a;font-weight:700;color:#5a4a1e;}
+  .btnbar{display:flex;flex-wrap:wrap;gap:5px;padding:9px 14px 12px;border-top:1px solid var(--line);background:var(--panel-dark);}
+  .mbtn{flex:1;min-width:88px;text-align:center;font-size:10.5px;color:var(--ink-soft);background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:8px 3px;line-height:1.2;}
+  .mbtn b{display:block;color:#1b1f24;font-size:10.5px;}
+  .empty{color:#667;font-size:12px;padding:14px;}
+  .hint{max-width:1240px;margin:9px auto 0;color:#cfd6dd;font-size:12px;}
+  @media(max-width:860px){.body{grid-template-columns:1fr;}}
+
+  .bc-panel{font-size:11px;}
+  .bc-group{border:1px solid var(--line);border-radius:3px;margin-bottom:9px;position:relative;padding:8px 10px 10px;}
+  .bc-group>.bc-legend{position:absolute;top:-8px;left:8px;background:var(--panel);padding:0 5px;font-size:10px;font-weight:700;color:var(--ink-soft);}
+  .bc-row{display:flex;align-items:center;gap:8px;padding:3px 0;}
+  .bc-radio{width:12px;height:12px;border:1px solid #555;border-radius:50%;display:inline-block;position:relative;flex-shrink:0;background:#fff;}
+  .bc-radio.on:after{content:'';position:absolute;top:2px;left:2px;width:6px;height:6px;border-radius:50%;background:#1b1f24;}
+  .bc-lab{color:var(--ink-soft);}
+  .bc-flag{display:inline-block;font-size:9px;font-weight:700;padding:1px 6px;border-radius:2px;}
+  .bc-flag.on{background:var(--green);color:#08300c;} .bc-flag.off{background:#aeb4ba;color:#333;}
+  .bc-two{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  .bc-field{background:var(--field);border:1px solid var(--fb);border-radius:2px;padding:2px 7px;font-size:10.5px;min-width:60px;flex:1;}
+  .bc-file{font-size:10.5px;color:#20303a;margin-top:4px;word-break:break-all;}
+  .bc-btns{display:flex;gap:6px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap;}
+  .bc-btn{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:5px 12px;font-size:10.5px;color:var(--ink-soft);}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <div style="position:relative;display:inline-block;">
+    <button class="up-btn" id="uploadBtn">&#128228; Upload Machine &#9662;</button>
+    <div id="uploadMenu" style="display:none;position:absolute;left:0;top:calc(100% + 4px);background:#fff;border:1px solid #cdd7e5;border-radius:8px;box-shadow:0 8px 20px rgba(15,23,42,.15);z-index:100;min-width:180px;overflow:hidden;">
+      <a id="pickFile" style="display:block;padding:10px 14px;font-size:13px;color:#243043;text-decoration:none;cursor:pointer;border-bottom:1px solid #eef2f7;">&#128196; PDF or ZIP file</a>
+      <a id="pickFolder" style="display:block;padding:10px 14px;font-size:13px;color:#243043;text-decoration:none;cursor:pointer;">&#128193; Machine folder</a>
+    </div>
+  </div>
+  <a class="up-btn" id="homeBtn" href="https://creatorapp.zoho.com/sarathynds_saryam/jenoptik-logs/#Page:Dashboard" style="background:#5a636e;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"></path><path d="M5 10v10a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V10"></path></svg>
+    Dashboard
+  </a>
+  <button class="up-btn" id="editBtn" style="background:#b26a00;display:none;">Edit Values</button>
+  <button class="up-btn" id="exitBtn" style="background:#16803c;display:none;">Save &amp; Exit</button>
+  <input type="file" id="fileInput" accept="application/pdf,.zip,application/zip" style="display:none;">
+  <input type="file" id="folderInput" webkitdirectory directory multiple style="display:none;">
+  <span class="up-status" id="upStatus">Click Upload Machine, then choose a PDF/ZIP file or a folder.</span>
+</div>
+<div id="pdfPicker" style="max-width:1240px;margin:0 auto 10px;display:none;background:#fff;border:1px solid #dbe2ee;border-radius:8px;padding:12px 15px;">
+  <div style="font-size:13px;font-weight:700;color:#0b2d73;margin-bottom:8px;" id="pdfPickerTitle">Select Machine PDF</div>
+  <select id="pdfSelect" style="width:100%;max-width:520px;padding:8px 10px;font-size:13px;border:1px solid #8a9199;border-radius:6px;"></select>
+  <button class="up-btn" id="loadSelectedBtn" style="background:#2f6fb0;margin-left:10px;">Load Selected PDF</button>
+</div>
+<div class="machine">
+  <div class="titlebar"><span>Laser - Sensor - Control - Technology 6.0 MC — <span class="brand">JENOPTIK-VOTAN&reg; A408</span></span><span style="opacity:.6;">laser ready</span></div>
+  <div class="menubar"><span>File</span><span>Functions</span><span>Help</span><span>Shift Counter</span><span>Exit</span><span>Language</span></div>
+  <div class="rec-head">
+    <div class="rec-line"><label>Data Record title</label><div class="rec-val" id="dr_title">—</div></div>
+    <div class="rec-line"><label>Data Record number</label><div class="rec-val" id="dr_number">—</div></div>
+  </div>
+  <div class="toprow">
+    <div class="cell"><span class="onpill">ON</span> Show only parameterized ID's</div>
+    <div class="cell">Switch off value P1 (V) <span class="mini" id="so_p1">—</span></div>
+    <div class="cell">Switch off value P2 (V) <span class="mini" id="so_p2">—</span></div>
+    <div class="cell">No. of attenuators <span class="mini" id="attn">—</span> <span class="offpill">OFF</span> Choice by robot</div>
+  </div>
+  <div class="body">
+    <div class="frame">
+      <div class="frame-title">Reference hole</div>
+      <div style="padding:7px;overflow-x:auto;">
+        <table class="rh"><thead><tr>
+          <th>ID</th><th>Distance<br>(ms)</th><th>Amplic.<br>WS %</th><th>Power<br>P1 %</th>
+          <th>Pulses P1<br>(start no.)</th><th>Pulses P1<br>control</th><th>Power<br>P2 %</th>
+          <th>Pulses P2<br>(max. no.)</th><th>Load<br>new</th>
+        </tr></thead><tbody id="rh_body"></tbody></table>
+      </div>
+    </div>
+    <div class="frame tabwrap">
+      <div class="tabs" id="tabs">
+        <div class="tab" data-tab="SH1"><span class="tabclose">&times;</span>SH 1</div>
+        <div class="tab" data-tab="SH2"><span class="tabclose">&times;</span>SH 2</div>
+        <div class="tab" data-tab="PBH"><span class="tabclose">&times;</span>PBH</div>
+        <div class="tab" data-tab="Bridges"><span class="tabclose">&times;</span>Bridges</div>
+        <div class="tab" data-tab="General">General</div>
+        <div class="tab" data-tab="Distance">Distance</div>
+        <div class="tab active" data-tab="AC">AC</div>
+        <div class="tab" data-tab="Barcode">Barcode</div>
+        <div class="tab" data-tab="Sensor">Sensor Adj.</div>
+        <div class="tab" data-tab="Help">?</div>
+      </div>
+      <div class="panel-body" id="panel"><div class="empty">Upload a machine PDF to see its values.</div></div>
+    </div>
+  </div>
+  <div class="btnbar">
+    <div class="mbtn">Exit <b>(F4)</b></div><div class="mbtn">Evaluation <b>(F5)</b></div>
+    <div class="mbtn">Adjustment <b>(F6)</b></div><div class="mbtn">Login/Out <b>(F7)</b></div>
+    <div class="mbtn" id="fkey_settings" style="cursor:pointer;">Settings <b>(F8)</b></div><div class="mbtn" id="fkey_eval" style="cursor:pointer;">Evaluation <b>(F5)</b></div>
+    <div class="mbtn" id="fkey_project" style="cursor:pointer;">Project <b>(F9)</b></div><div class="mbtn">Graph</div>
+  </div>
+</div>
+<div class="hint" id="hint">Upload a machine PDF to begin.</div>
+<script>
+if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
+var DATA={header:{},settings:[],settings2:[],pbh:[],dist:[],bridges:[],idcomments:[],eval_kv:[],eval_rows:[],general:[],sensor:[],ac:[],barcode:[],project:[],sensorNames:["L1","AP-L1"]};
+function setStatus(t){ var el=document.getElementById("upStatus"); if(el) el.textContent=t; }
+function at(cells,x,tol){ tol=tol||14; var best=null,bd=999; cells.forEach(function(c){var d=Math.abs(c.x-x); if(d<=tol&&d<bd){bd=d;best=c;}}); return best?best.s:''; }
+function rnd(v){ var n=parseFloat(v); if(isNaN(n))return v; return (Math.round(n*100)/100).toString(); }
+function esc(s){ return (s==null?'':(''+s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+
+function parseAll(p1rows, p2rows, p3rows){
+  var d={header:{},settings:[],settings2:[],pbh:[],dist:[],bridges:[],idcomments:[],eval_kv:[],eval_rows:[],general:[],sensor:[],ac:[],barcode:[],project:[],sensorNames:["L1","AP-L1"]};
+
+  /* header */
+  var p1lines = p1rows.map(function(r){ return r.cells.map(function(c){return c.s;}).join(" | "); });
+  var titleLine=p1lines[0]||"";
+  var t=titleLine.split(" - ");
+  d.header.number=t[0]?t[0].trim():"";
+  var rawTitle=(t.length>1?t.slice(1).join(" - "):"");
+  var mm=rawTitle.match(/\b(A\d+)\b/); d.header.machine=mm?mm[1]:"";
+  rawTitle=rawTitle.replace(/\s*A\d+\b.*$/,"").trim().replace(/\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/,"").trim();
+  d.header.title=rawTitle||"(no title)";
+
+  /* sensor names: detect the two column headers directly (Qx-L1 / Qx-AP-L1 / MCT-L1 etc.) */
+  var snFound=[];
+  p1lines.forEach(function(line){
+    var toks=line.split("|").map(function(s){return s.trim();});
+    toks.forEach(function(tk){
+      if(/^(Qx|MCT)-L\d+$/.test(tk) || /^(Qx|MCT)-AP-L\d+$/.test(tk)){
+        if(snFound.indexOf(tk)<0) snFound.push(tk);
+      }
+    });
+  });
+  if(snFound.length>=2) d.sensorNames=snFound.slice(0,2);
+  else if(snFound.length===1) d.sensorNames=[snFound[0],snFound[0]];
+
+  /* General parameter (left col of page1) */
+  var genLabels=["Switch off value P1 (V)","Switch off value P2 (V)","No. of attenuators","Choice by robot","MCT sensor","DP: Max. number > 10V","Delay holes","Max. number of holes","Target range pulses P2 min.","Target range pulses P2 max.","Start at signal RS V","Amplification RS %","Focus distance control","Hole aperture"];
+  p1rows.forEach(function(r){
+    var left = r.cells.filter(function(c){return c.x<170;});
+    if(left.length>=2){
+      var lbl=left[0].s, val=left[left.length-1].s;
+      genLabels.forEach(function(gl){
+        if(lbl===gl){ d.general.push([gl,val]);
+          if(gl==="Switch off value P1 (V)")d.header.switch_off_p1=val;
+          if(gl==="Switch off value P2 (V)")d.header.switch_off_p2=val;
+          if(gl==="No. of attenuators")d.header.attenuators=val;
+        }
+      });
+    }
+  });
+
+  /* Sensor adjustment (right col page1): label val1 val2 */
+  var saLabels=["Amplification WS %","Amplification RS %","Number of pulses","Power %","Frequency Hz","Duty cycle %","Channel 1 Nom. AS","Channel 2 Nom. AS","Channel 3 Nom. AS","Channel 4 Nom. AS","Sum Nom. AS","Tolerance +/-","Nom. WS/RS","Tolerance WS/RS"];
+  p1rows.forEach(function(r){
+    var lblCell=r.cells.filter(function(c){return c.x>=190&&c.x<320;});
+    var v1=at(r.cells,335,18), v2=at(r.cells,395,18);
+    if(lblCell.length){ var lb=lblCell[lblCell.length-1].s;
+      saLabels.forEach(function(sl){ if(lb===sl && v1!==""){ d.sensor.push([sl,v1,v2!==""?v2:v1]); } });
+    }
+  });
+
+  /* Additional Cut (left col, between 'Additional cut' and next section) */
+  var acLabels=["Power %","Frequency Hz","Duty cycle %","On time ms","Off time ms","Start at signal reference sensor V","Amplification reference sensor %","Minimum number of sections","Target integral"];
+  var inAC=false,seen={};
+  p1rows.forEach(function(r){
+    var joined=r.cells.map(function(c){return c.s;}).join(" ");
+    if(joined.indexOf("Additional cut")===0){inAC=true;return;}
+    if(joined.indexOf("Barcode")===0){inAC=false;}
+    if(inAC){
+      var left=r.cells.filter(function(c){return c.x<170;});
+      if(left.length>=2){ var lb=left[0].s, val=left[left.length-1].s;
+        acLabels.forEach(function(al){ if(lb===al && !seen[al] && /^-?[\d.]+$/.test(val)){ d.ac.push([al,val]); seen[al]=1; } });
+      }
+    }
+  });
+
+  /* Project information (Company/Title/Worker/Material/Task/Optics/Robot/Information ID) */
+  var projLabels=["Company","Title","Worker","Material","Task","Optics/laser","Robot program","Information ID"];
+  p1rows.forEach(function(r){
+    var right=r.cells.filter(function(c){return c.x>=195;});
+    if(right.length){ var lb=right[0].s; var val=right.length>1?right[right.length-1].s:"—";
+      projLabels.forEach(function(pl){ if(lb===pl){ d.project.push([pl, (val===lb?"—":val)]); } });
+    }
+  });
+
+  /* Barcode */
+  var bcMode=["Without","Read","Print","Read and print"];
+  var bcPrinter=["Standard","Sato","Zebra/TSC","TSC (TCP/IP)"];
+  var bcFlags=["Check barcode length","Barcode length","Actual file"];
+  d.bc_mode=[]; d.bc_printer=[]; d.bc_flags=[];
+  var inBC=false;
+  p1rows.forEach(function(r){
+    var joined=r.cells.map(function(c){return c.s;}).join(" ");
+    if(joined.indexOf("Barcode")===0){inBC=true;}
+    if(inBC){
+      var left=r.cells.filter(function(c){return c.x<170;});
+      if(left.length){ var lb=left[0].s, val=left.length>1?left[left.length-1].s:"—"; if(val===lb)val="—";
+        bcMode.forEach(function(x){ if(lb===x)d.bc_mode.push([x,val]); });
+        bcPrinter.forEach(function(x){ if(lb===x)d.bc_printer.push([x,val]); });
+        bcFlags.forEach(function(x){ if(lb===x)d.bc_flags.push([x,val]); });
+      }
+    }
+  });
+  d.bc_const=[["Const. parameter 1","—"],["Const. parameter 2","—"],["Const. parameter 3","—"],["Const. parameter 4","—"],["Const. parameter 5","—"]];
+  d.bc_printing="—";
+
+  /* ID Comments (page1: pairs of ID number then comment, appear as standalone 0-9) */
+  /* handled by scanning for 'ID | Comments on ID' then digit rows - but they interleave with barcode; capture 0-9 as ids */
+  /* We'll just present ID 0-9 with any comment text if present */
+  var idc=[]; var idcSeen={};
+  p1rows.forEach(function(r){
+    var mid=r.cells.filter(function(c){return c.x>=195&&c.x<260;});
+    if(mid.length){ var v=mid[0].s;
+      if(/^[0-9]$/.test(v) && !idcSeen[v]){ var comment=mid.length>1?mid[mid.length-1].s:"—"; if(comment===v)comment="—"; idc.push([v,comment]); idcSeen[v]=1; }
+    }
+  });
+  if(!idc.length){ for(var n=0;n<=9;n++){ idc.push([n.toString(),"—"]); } }
+  idc.sort(function(a,b){return parseInt(a[0])-parseInt(b[0]);});
+  d.idcomments=idc;
+
+  /* ---------- PAGE 2 ---------- */
+  p2rows.forEach(function(r){
+    var c=r.cells;
+    var id=at(c,19,6), distc=at(c,39,8);
+    /* Settings F8 main table: id 0-9 at x19, decimal distance at x39, amplific at x80 */
+    if(/^[0-9]$/.test(id) && /^\d+\.\d$/.test(distc) && d.settings.length<10){
+      d.settings.push({id:id,dist:distc,amp:at(c,80),p1:at(c,121),dcp1:at(c,162),pulses1:at(c,203),
+        ctrl:at(c,244),p2:at(c,285),dcp2:at(c,326),pulses2:at(c,367),load:at(c,408),
+        usefile:at(c,449),shactive:at(c,490),numrh:at(c,531),distsh:at(c,572),numsh:at(c,613),
+        shpower:at(c,654),shdc:at(c,695),shpulses:at(c,736)});
+    }
+    /* Settings table 2: id@19, Control power SH@39(disabled/enabled), Target integral@80, Delay SH@121, Delay RH@162 -- BUT only when x39 is disabled/enabled (not decimal) AND there is PBH data on same row */
+    var s2ctrl=at(c,39,8);
+    if(/^[0-9]$/.test(id) && (s2ctrl==="disabled"||s2ctrl==="enabled") && d.settings2.length<10){
+      d.settings2.push([id,s2ctrl,at(c,80),at(c,121),at(c,162)]);
+    }
+    /* PBH: id@208, active@228 */
+    var pid=at(c,208,8), pactive=at(c,228,10);
+    if(/^[0-9]$/.test(pid) && (pactive==="disabled"||pactive==="enabled") && d.pbh.length<10){
+      d.pbh.push([pid,pactive,at(c,269),at(c,310),at(c,351),at(c,392),at(c,433,12),at(c,474,10)]);
+    }
+    /* Distance: id@520, calc@540, value@581 must be a proper decimal (reject split garbage) */
+    var did=at(c,520,8), calc=at(c,540,12), dval=at(c,581,20);
+    if(/^[0-9]$/.test(did) && (calc==="enabled"||calc==="disabled") && /^[0-9]+\.[0-9]+$/.test(dval) && d.dist.length<10){
+      d.dist.push([did,calc,rnd(dval),at(c,622,10),at(c,663,10)]);
+    }
+  });
+  /* Bridges: rows with only 3 cells id@19 on@39 off@80, appear after settings blocks (no decimal, no disabled) */
+  var pastBridgeHdr=false;
+  p2rows.forEach(function(r){
+    var c=r.cells;
+    var txt=c.map(function(x){return x.s;}).join(" ");
+    if(/holes on/.test(txt)) pastBridgeHdr=true;
+    if(pastBridgeHdr && c.length===3){
+      var id=at(c,19,6),on=at(c,39,8),off=at(c,80,8);
+      if(/^[0-9]$/.test(id) && /^\d+$/.test(on) && /^\d+$/.test(off) && d.bridges.length<10) d.bridges.push([id,on,off]);
+    }
+  });
+
+  /* ---------- PAGE 3 Evaluation ---------- */
+  /* Evaluation: X-position based. Left col: label@15 value@250. Right col: label@300 value@500. */
+  var inEval=false, evalTableStarted=false;
+  (p3rows||[]).forEach(function(r){
+    var joined=r.cells.map(function(c){return c.s;}).join(" ");
+    if(joined.indexOf("Evaluation (F5)")===0){inEval=true;return;}
+    if(!inEval) return;
+    /* once the per-ID table header appears, stop all kv capture */
+    if((/^ID\b/.test(joined) && /Max\./.test(joined)) || /Fault type/.test(joined)) { evalTableStarted=true; }
+    if(evalTableStarted) return;
+    /* left column pair */
+    var lLbl=r.cells.filter(function(c){return c.x<260;});
+    if(lLbl.length>=2){
+      var lb=lLbl[0].s, val=lLbl[lLbl.length-1].s;
+      if(lb!==val && /^(-?[\d.]+|active|inactive|enabled|disabled)$/.test(val)){ d.eval_kv.push([lb,val]); }
+    }
+    /* right column pair (label near x300, value near x500) */
+    var rLbl=r.cells.filter(function(c){return c.x>=290;});
+    if(rLbl.length>=2){
+      var rb=rLbl[0].s, rv=rLbl[rLbl.length-1].s;
+      if(rb!==rv && /^(-?[\d.]+|active|inactive|enabled|disabled)$/.test(rv)){ d.eval_kv.push([rb,rv]); }
+    }
+  });
+  /* Evaluation per-ID table: id@19 + 6 numbers */
+  (p3rows||[]).forEach(function(r){
+    var id=at(r.cells,19,6);
+    var nums=r.cells.filter(function(c){return c.x>40;}).map(function(c){return c.s;}).filter(function(s){return /^-?\d+$/.test(s);});
+    if(/^[0-9]$/.test(id) && nums.length>=6 && d.eval_rows.length<10){
+      d.eval_rows.push([id].concat(nums.slice(0,6)));
+    }
+  });
+
+  return d;
+}
+
+
+async function readPDF(buf){
+  var pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  var p1=[],p3=[],p2rows=[];
+  for(var i=1;i<=pdf.numPages;i++){
+    var page=await pdf.getPage(i); var tc=await page.getTextContent();
+    var items=tc.items.map(function(it){return {s:it.str.trim(),x:Math.round(it.transform[4]),y:Math.round(it.transform[5])};}).filter(function(it){return it.s!=="";});
+    var byY={}; items.forEach(function(it){(byY[it.y]=byY[it.y]||[]).push(it);});
+    var ys=Object.keys(byY).map(Number).sort(function(a,b){return b-a;});
+    if(i===1)p1=ys.map(function(y){return {y:y,cells:byY[y].sort(function(a,b){return a.x-b.x;})};});
+    if(i===2)p2rows=ys.map(function(y){return {y:y,cells:byY[y].sort(function(a,b){return a.x-b.x;})};});
+    if(i===3)p3=ys.map(function(y){return {y:y,cells:byY[y].sort(function(a,b){return a.x-b.x;})};});
+  }
+  return {p1:p1,p2rows:p2rows,p3:p3};
+}
+
+
+/* ---------- process an ArrayBuffer (shared by upload + auto-load) ---------- */
+var PDF_LOADED=false;
+async function processBuffer(buf, sourceName){
+  setStatus("Reading "+sourceName+" …");
+  try{
+    var pg=await readPDF(buf);
+    DATA=parseAll(pg.p1,pg.p2rows,pg.p3);
+    renderAll();
+    PDF_LOADED=true;
+    var xb=document.getElementById('exitBtn'); if(xb) xb.style.display='inline-block';
+    var eb=document.getElementById('editBtn'); if(eb) eb.style.display='inline-block';
+    setStatus("Loaded: "+sourceName+(MACHINE_ID?"  — click Save Configuration to store it.":""));
+    document.getElementById('hint').textContent="Showing values from "+sourceName;
+  }catch(e){ setStatus("Error: "+e.message); }
+}
+
+/* ---------- AUTO-LOAD from a Log record via ?recId= ---------- */
+var APP_OWNER="sarathynds_saryam", APP_NAME="jenoptik-logs";
+var PDF_FIELD="Machine_Data_Record", REPORT_NAME="Log_Report";
+
+async function autoLoadRecord(recId){
+  setStatus("Fetching record "+recId+" …");
+  try{
+    /* 1) get the record JSON to find the PDF file path */
+    var recUrl="https://creatorapp.zoho.com/api/v2.1/"+APP_OWNER+"/"+APP_NAME+"/report/"+REPORT_NAME+"/"+recId;
+    var recResp=await fetch(recUrl,{headers:{"Accept":"application/json"}});
+    if(!recResp.ok){ setStatus("Could not read record ("+recResp.status+"). Use Upload instead."); return; }
+    var recJson=await recResp.json();
+    var data=recJson.data||recJson;
+    var filePath=data[PDF_FIELD];
+    if(!filePath){ setStatus("No PDF in this record's "+PDF_FIELD+" field. Use Upload."); return; }
+    /* 2) fetch the actual PDF bytes */
+    var pdfUrl = filePath.indexOf("http")===0 ? filePath : ("https://creatorapp.zoho.com"+filePath);
+    var pdfResp=await fetch(pdfUrl);
+    if(!pdfResp.ok){ setStatus("Could not download the PDF ("+pdfResp.status+"). Use Upload."); return; }
+    var buf=await pdfResp.arrayBuffer();
+    await processBuffer(buf, "record "+recId);
+  }catch(e){
+    setStatus("Auto-load blocked (likely CORS). Use the Upload button. ["+e.message+"]");
+  }
+}
+
+
+/* ---------- RENDER (machine-photo layout: left table + right tabs) ---------- */
+function renderHeader(){
+  var h=DATA.header||{};
+  var ttl=(h.title||"—").replace(/\s*\|\s*$/,"").replace(/\|/g," ").trim();
+  document.getElementById('dr_title').textContent=ttl||"—";
+  document.getElementById('dr_number').textContent=h.number||"—";
+  document.getElementById('so_p1').textContent=h.switch_off_p1||"—";
+  document.getElementById('so_p2').textContent=h.switch_off_p2||"—";
+  document.getElementById('attn').textContent=h.attenuators||"—";
+}
+function renderRefHoles(){
+  var b=document.getElementById('rh_body'); b.innerHTML='';
+  var rows = (DATA.settings&&DATA.settings.length)? DATA.settings : [];
+  rows.forEach(function(r){
+    var ctrl=(r.ctrl==='enabled')?"<span class='onpill'>ON</span>":"<span class='offpill'>OFF</span>";
+    var load=(r.load==='enabled')?"<span class='onpill'>ON</span>":"<span class='offpill'>OFF</span>";
+    b.innerHTML+="<tr><td class='idcell'>"+r.id+"</td>"+
+      "<td><span class='box'>"+r.dist+"</span></td><td><span class='box'>"+r.amp+"</span></td>"+
+      "<td><span class='box'>"+r.p1+"</span></td><td><span class='box'>"+r.pulses1+"</span></td>"+
+      "<td>"+ctrl+"</td><td><span class='box'>"+r.p2+"</span></td>"+
+      "<td><span class='box'>"+r.pulses2+"</span></td><td>"+load+"</td></tr>";
+  });
+}
+function kvBlock(title,rows){
+  if(!rows||!rows.length) return "<div class='grp'><div class='grp-t'>"+title+"</div><div class='grp-b'><div class='empty'>No data.</div></div></div>";
+  var h="<div class='grp'><div class='grp-t'>"+title+"</div><div class='grp-b'>";
+  rows.forEach(function(r){ h+="<div class='kv'><span class='k'>"+esc(r[0])+"</span><span class='v'>"+esc(r[1])+"</span></div>"; });
+  return h+"</div></div>";
+}
+function tblBlock(title,head,rows){
+  if(!rows||!rows.length) return "<div class='grp'><div class='grp-t'>"+title+"</div><div class='grp-b'><div class='empty'>No data.</div></div></div>";
+  var h="<div class='grp'><div class='grp-t'>"+title+"</div><div class='grp-b' style='overflow-x:auto;'><table class='subt'><tr>";
+  head.forEach(function(x){h+="<th>"+esc(x)+"</th>";}); h+="</tr>";
+  rows.forEach(function(row){ h+="<tr>"; row.forEach(function(c,i){ h+="<td class='"+(i===0?'idc':'')+"'>"+esc(c)+"</td>"; }); h+="</tr>"; });
+  return h+"</table></div></div>";
+}
+function renderTab(name){
+  var p=document.getElementById('panel'); var h="";
+  if(name==='General'){
+    h="<div class='panel-h'>General</div>";
+    /* per-hole DC P1 / DC P2 / Use file from settings */
+    h+=tblBlock("Per hole", ["ID","DC P1 %","DC P2 %","Use file"],
+      (DATA.settings||[]).map(function(s){return [s.id,s.dcp1,s.dcp2,s.usefile];}));
+    /* toggles + limits pulled from the General parameter block */
+    function gv(k){ var a=DATA.general||[]; for(var i=0;i<a.length;i++){ if(a[i][0]===k) return a[i][1]; } return "—"; }
+    var toggles=[
+      ["MCT sensor active", gv("MCT sensor")],
+      ["Hole aperture active", gv("Hole aperture")],
+      ["Focus distance control active", gv("Focus distance control")]
+    ];
+    h+=kvBlock("Settings", toggles);
+    var limits=[
+      ["Max. number of holes", gv("Max. number of holes")],
+      ["Delay holes", gv("Delay holes")],
+      ["Software destroy protection (max. holes in a row, WS>10V)", gv("DP: Max. number > 10V")]
+    ];
+    h+=kvBlock("Limits", limits);
+    var cp=[
+      ["Target range pulses P2 min.", gv("Target range pulses P2 min.")],
+      ["Target range pulses P2 max.", gv("Target range pulses P2 max.")]
+    ];
+    h+=kvBlock("Control pulses P1", cp);
+  }
+  else if(name==='SH1'){
+    h="<div class='panel-h'>SH 1 — per hole (from Settings F8)</div>";
+    h+=tblBlock("SH per hole", ["ID","SH active","Number RH","Dist SH% to RH","Number SH","SH Power %","SH DC %","SH No. pulses"],
+      (DATA.settings||[]).map(function(s){return [s.id,s.shactive,s.numrh,s.distsh,s.numsh,s.shpower,s.shdc,s.shpulses];}));
+  }
+  else if(name==='SH2'){
+    h="<div class='panel-h'>SH 2 — SH control (from Settings F8)</div>";
+    h+=tblBlock("SH control", ["ID","Control power SH","Target integral","Delay SH (ms)","Delay RH (ms)"], DATA.settings2);
+    var srsRows=[];
+    (DATA.general||[]).forEach(function(g){ if(g[0]==="Start at signal RS V"||g[0]==="Amplification RS %") srsRows.push(g); });
+    h+=kvBlock("Signal / Amplification (General)", srsRows);
+  }
+  else if(name==='AC'){ h="<div class='panel-h'>Additional Cut</div>"+kvBlock("Additional Cut", DATA.ac); }
+  else if(name==='PBH'){ h="<div class='panel-h'>PBH</div>"+tblBlock("PBH", ["ID","active","Power%","DC%","Start","End","Ctrl","Target"], DATA.pbh); }
+  else if(name==='Bridges'){ h="<div class='panel-h'>Bridges</div>"+tblBlock("Bridges", ["ID","Holes on","Holes off"], DATA.bridges); }
+  else if(name==='Distance'){ h="<div class='panel-h'>Distance</div>"+tblBlock("Distance", ["ID","Calc.","Dist (mm)","V robot","Focus"], DATA.dist); }
+  else if(name==='Settings'){
+    h="<div class='panel-h'>Settings (F8) — full table</div>";
+    h+=tblBlock("Settings", ["ID","Dist","WS%","P1%","DCP1","Pul1","Ctrl","P2%","DCP2","Pul2","Load","UseF","SHact","NumRH","DstSH","NumSH","SHP%","SHDC","SHpul"],
+      (DATA.settings||[]).map(function(s){return [s.id,s.dist,s.amp,s.p1,s.dcp1,s.pulses1,s.ctrl,s.p2,s.dcp2,s.pulses2,s.load,s.usefile,s.shactive,s.numrh,s.distsh,s.numsh,s.shpower,s.shdc,s.shpulses];}));
+    h+=tblBlock("SH Control", ["ID","Ctrl power SH","Target integral","Delay SH","Delay RH"], DATA.settings2);
+  }
+  else if(name==='Barcode'){
+    h=renderBarcode();
+  }
+  else if(name==='Sensor'){
+    var s1=(DATA.sensorNames&&DATA.sensorNames[0])||"L1", s2=(DATA.sensorNames&&DATA.sensorNames[1])||"AP-L1";
+    h="<div class='panel-h'>Sensor adjustment</div>";
+    h+=tblBlock("Sensor", ["Parameter",s1,s2], (DATA.sensor||[]).map(function(r){return [r[0],r[1],r[2]];}));
+  }
+  else if(name==='Help'){ h="<div class='panel-h'>Help</div><div class='empty'>Machine help screen.</div>"; }
+  else if(name==='Project'){
+    h="<div class='panel-h'>Project Information</div>"+kvBlock("Project", DATA.project)+tblBlock("ID Comments", ["ID","Comments on ID"], DATA.idcomments);
+  }
+  else if(name==='Eval'){
+    h="<div class='panel-h'>Evaluation (F5)</div>"+kvBlock("Evaluation", DATA.eval_kv)+tblBlock("Per-ID", ["ID","Max","MinOK","MaxRow","Max","MinOK","MaxRow"], DATA.eval_rows);
+  }
+  p.innerHTML=h||"<div class='empty'>No data.</div>";
+}
+function activateMain(name){ /* compat with parser calls */ }
+function activateTab(name){
+  if(EDIT_MODE){ harvestEdits(); }
+  document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('active', x.getAttribute('data-tab')===name); });
+  renderTab(name);
+  if(EDIT_MODE){ applyEditMode(); }
+}
+function renderAll(){ renderHeader(); renderRefHoles(); activateTab('AC'); }
+function initTabs(){ document.querySelectorAll('.tab').forEach(function(tb){ tb.addEventListener('click',function(){ activateTab(tb.getAttribute('data-tab')); }); }); }
+
+
+function bcVal(arr,key){ if(!arr)return ""; for(var i=0;i<arr.length;i++){ if(arr[i][0]===key)return arr[i][1]; } return ""; }
+function isOn(v){ return v==="enabled"||v==="active"||v==="on"||v==="ON"; }
+function renderBarcode(){
+  var mode=DATA.bc_mode||[], printer=DATA.bc_printer||[], flags=DATA.bc_flags||[], konst=DATA.bc_const||[];
+  var modeOpts=["Without","Read","Print","Read and print"];
+  var h="<div class='panel-h'>Barcode</div><div class='bc-panel'>";
+  /* Mode + Printer type side by side */
+  h+="<div class='bc-two'>";
+  h+="<div class='bc-group'><span class='bc-legend'>Mode</span>";
+  modeOpts.forEach(function(m){ var on=isOn(bcVal(mode,m)); h+="<div class='bc-row'><span class='bc-radio"+(on?" on":"")+"'></span><span class='bc-lab'>"+m+"</span></div>"; });
+  var chk=bcVal(flags,"Check barcode length"), blen=bcVal(flags,"Barcode length");
+  h+="<div class='bc-row'><span class='bc-flag "+(isOn(chk)?"on":"off")+"'>"+(isOn(chk)?"ON":"OFF")+"</span><span class='bc-lab'>Check barcode length:</span><span class='bc-field'>"+esc(blen||"0")+"</span></div>";
+  h+="</div>";
+  h+="<div class='bc-group'><span class='bc-legend'>Printer type</span>";
+  printer.forEach(function(p){ var on=isOn(p[1]); h+="<div class='bc-row'><span class='bc-radio"+(on?" on":"")+"'></span><span class='bc-lab'>"+esc(p[0])+"</span></div>"; });
+  h+="</div></div>";
+  /* Barcode file */
+  var actual=bcVal(flags,"Actual file"); if(actual==="—")actual="";
+  h+="<div class='bc-group'><span class='bc-legend'>Barcode file</span>";
+  h+="<div class='bc-row'><span class='bc-flag off'>OFF</span><span class='bc-lab'>Standard</span><span style='flex:1;'></span><span class='bc-flag on'>ON</span><span class='bc-lab'>Barcode printing v2.0</span></div>";
+  h+="<div class='bc-file'>Actual file: "+(esc(actual)||"—")+"</div>";
+  h+="</div>";
+  /* Constant parameters */
+  h+="<div class='bc-group'><span class='bc-legend'>Constant parameters</span>";
+  konst.forEach(function(k){ h+="<div class='bc-row'><span class='bc-lab' style='min-width:130px;'>"+esc(k[0])+"</span><span class='bc-field'>"+(k[1]==="—"?"":esc(k[1]))+"</span></div>"; });
+  h+="<div class='bc-btns'><span class='bc-btn'>Print example</span><span class='bc-btn'>Print last barcode</span></div>";
+  h+="</div>";
+  h+="</div>";
+  return h;
+}
+/* F-key secondary screens (Settings, Evaluation, Project) shown in the right panel */
+function showSecondary(kind){
+  var p=document.getElementById('panel'); var h="";
+  if(kind==='settings'){
+    h="<div class='panel-h'>Settings (F8)</div>";
+    h+=tblBlock("Settings", ["ID","Dist","WS%","P1%","DCP1","Pul1","Ctrl","P2%","DCP2","Pul2","Load","UseF","SHact","NumRH","DstSH","NumSH","SHP%","SHDC","SHpul"],
+      (DATA.settings||[]).map(function(s){return [s.id,s.dist,s.amp,s.p1,s.dcp1,s.pulses1,s.ctrl,s.p2,s.dcp2,s.pulses2,s.load,s.usefile,s.shactive,s.numrh,s.distsh,s.numsh,s.shpower,s.shdc,s.shpulses];}));
+    h+=tblBlock("SH Control", ["ID","Ctrl power SH","Target integral","Delay SH","Delay RH"], DATA.settings2);
+  } else if(kind==='eval'){
+    h="<div class='panel-h'>Evaluation (F5)</div>"+kvBlock("Evaluation", DATA.eval_kv)+tblBlock("Per-ID", ["ID","Max","MinOK","MaxRow","Max","MinOK","MaxRow"], DATA.eval_rows);
+  } else if(kind==='project'){
+    h="<div class='panel-h'>Project Information</div>"+kvBlock("Project", DATA.project)+tblBlock("ID Comments", ["ID","Comments on ID"], DATA.idcomments);
+  }
+  document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active');});
+  p.innerHTML=h;
+}
+
+/* store discovered PDFs for the picker: [{name, getBuf(async)->ArrayBuffer}] */
+var PDF_CHOICES=[];
+function showPicker(title, choices){
+  PDF_CHOICES=choices;
+  var picker=document.getElementById('pdfPicker');
+  var sel=document.getElementById('pdfSelect');
+  document.getElementById('pdfPickerTitle').textContent=title+" — "+choices.length+" PDF file(s) found. Choose one and click Load; you can switch and load another anytime.";
+  sel.innerHTML="";
+  choices.forEach(function(ch,i){ var o=document.createElement('option'); o.value=i; o.textContent=ch.name; sel.appendChild(o); });
+  picker.style.display='block';
+}
+function hidePicker(){ document.getElementById('pdfPicker').style.display='none'; }
+
+/* ---- handle a single PDF file ---- */
+async function loadPdfFile(file){
+  hidePicker();
+  var buf=await file.arrayBuffer();
+  await processBuffer(buf, file.name);
+}
+/* ---- handle a ZIP file ---- */
+async function loadZipFile(file){
+  try{ if(!RAW_FILE_BYTES){ RAW_FILE_BYTES = await file.arrayBuffer(); RAW_FILE_NAME = file.name; } }catch(lzx){}
+  setStatus("Reading ZIP "+file.name+" …");
+  try{
+    var zip=await JSZip.loadAsync(await file.arrayBuffer());
+    var choices=[];
+    zip.forEach(function(path,entry){
+      if(!entry.dir && /\.pdf$/i.test(path)){
+        choices.push({ name:path, getBuf:function(){ return entry.async("arraybuffer"); } });
+      }
+    });
+    if(choices.length===0){ setStatus("No PDF files found in the ZIP."); return; }
+    if(choices.length===1){ var b=await choices[0].getBuf(); await processBuffer(b, choices[0].name); hidePicker(); return; }
+    showPicker("ZIP: "+file.name, choices);
+    setStatus("ZIP loaded — select which PDF to open.");
+  }catch(err){ setStatus("Could not read ZIP: "+err.message); }
+}
+/* ---- handle a list of files (folder pick or folder drop) ---- */
+async function loadFileList(files){
+  var arr=Array.prototype.slice.call(files||[]);
+  var pdfs=arr.filter(function(f){ return /\.pdf$/i.test(f.name); });
+  var zips=arr.filter(function(f){ return /\.zip$/i.test(f.name); });
+  if(pdfs.length===0 && zips.length===1){ try{ RAW_FILE_BYTES=await zips[0].arrayBuffer(); RAW_FILE_NAME=zips[0].name; }catch(zx){} await loadZipFile(zips[0]); return; }
+  if(pdfs.length===0){ setStatus("No PDF files found."); return; }
+  if(pdfs.length===1){ var b=await pdfs[0].arrayBuffer(); await processBuffer(b, (pdfs[0].webkitRelativePath||pdfs[0].name)); hidePicker(); return; }
+  var choices=pdfs.map(function(f){ return { name:(f.webkitRelativePath||f.name), getBuf:function(){ return f.arrayBuffer(); } }; });
+  showPicker("Folder", choices);
+  setStatus("Folder loaded — select which PDF to open.");
+}
+/* ---- route any single picked file by type ---- */
+async function routeFile(file){
+  try{ RAW_FILE_BYTES = await file.arrayBuffer(); RAW_FILE_NAME = file.name; }catch(rfx){ RAW_FILE_BYTES=null; RAW_FILE_NAME=""; }
+  if(!file)return;
+  if(/\.zip$/i.test(file.name)){ await loadZipFile(file); }
+  else if(/\.pdf$/i.test(file.name)){ await loadPdfFile(file); }
+  else { setStatus("Unsupported file. Please choose a PDF or ZIP."); }
+}
+
+/* Upload Machine button -> file picker (PDF or ZIP) */
+var upMenu=document.getElementById('uploadMenu');
+function toggleMenu(show){ upMenu.style.display = (show===undefined ? (upMenu.style.display==='none'?'block':'none') : (show?'block':'none')); }
+document.getElementById('uploadBtn').addEventListener('click',function(e){ e.stopPropagation(); toggleMenu(); });
+document.addEventListener('click',function(){ toggleMenu(false); });
+upMenu.addEventListener('click',function(e){ e.stopPropagation(); });
+document.getElementById('pickFile').addEventListener('click',function(){ toggleMenu(false); document.getElementById('fileInput').click(); });
+document.getElementById('pickFolder').addEventListener('click',function(){ toggleMenu(false); document.getElementById('folderInput').click(); });
+document.getElementById('fileInput').addEventListener('change',async function(e){ if(e.target.files[0]) await routeFile(e.target.files[0]); });
+document.getElementById('folderInput').addEventListener('change',async function(e){ await loadFileList(e.target.files); });
+
+/* Drag & drop onto the Upload Machine button: supports files AND folders */
+var upBtn=document.getElementById('uploadBtn');
+["dragenter","dragover"].forEach(function(ev){ upBtn.addEventListener(ev,function(e){ e.preventDefault(); e.stopPropagation(); upBtn.style.opacity="0.75"; }); });
+["dragleave","drop"].forEach(function(ev){ upBtn.addEventListener(ev,function(e){ e.preventDefault(); e.stopPropagation(); upBtn.style.opacity="1"; }); });
+upBtn.addEventListener('drop', async function(e){
+  var dt=e.dataTransfer; if(!dt)return;
+  var items=dt.items;
+  var collected=[];
+  /* recurse folder entries if the browser supports webkitGetAsEntry */
+  async function walk(entry, path){
+    return new Promise(function(resolve){
+      if(entry.isFile){
+        entry.file(function(f){ f._rel=(path||"")+f.name; collected.push(f); resolve(); });
+      } else if(entry.isDirectory){
+        var rdr=entry.createReader();
+        rdr.readEntries(async function(ents){
+          for(var i=0;i<ents.length;i++){ await walk(ents[i],(path||"")+entry.name+"/"); }
+          resolve();
+        });
+      } else { resolve(); }
+    });
+  }
+  if(items && items.length && items[0].webkitGetAsEntry){
+    var entries=[];
+    for(var i=0;i<items.length;i++){ var en=items[i].webkitGetAsEntry(); if(en) entries.push(en); }
+    for(var k=0;k<entries.length;k++){ await walk(entries[k],""); }
+    /* give collected files a .name via _rel for path display */
+    collected.forEach(function(f){ try{ Object.defineProperty(f,'webkitRelativePath',{value:f._rel||f.name}); }catch(ig){} });
+    if(collected.length){ await loadFileList(collected); return; }
+  }
+  /* fallback: plain files dropped */
+  if(dt.files && dt.files.length){
+    if(dt.files.length===1){ await routeFile(dt.files[0]); }
+    else { await loadFileList(dt.files); }
+  }
+});
+
+/* Load Selected PDF (from ZIP/folder picker) */
+document.getElementById('loadSelectedBtn').addEventListener('click',async function(){
+  var idx=parseInt(document.getElementById('pdfSelect').value,10);
+  if(isNaN(idx)||!PDF_CHOICES[idx])return;
+  setStatus("Loading "+PDF_CHOICES[idx].name+" …");
+  try{ var buf=await PDF_CHOICES[idx].getBuf(); await processBuffer(buf, PDF_CHOICES[idx].name); /* keep picker open to switch files */ }
+  catch(err){ setStatus("Could not load PDF: "+err.message); }
+});
+
+async function handlePDF(file){ var buf=await file.arrayBuffer(); await processBuffer(buf, file.name); }
+
+initTabs();
+
+var fs1=document.getElementById('fkey_settings'); if(fs1)fs1.addEventListener('click',function(){showSecondary('settings');});
+var fe1=document.getElementById('fkey_eval'); if(fe1)fe1.addEventListener('click',function(){showSecondary('eval');});
+var fp1=document.getElementById('fkey_project'); if(fp1)fp1.addEventListener('click',function(){showSecondary('project');});
+
+var MACHINE_ID = "";
+
+/* ---------- STAGE 3: gather all parsed values into one JSON snapshot ---------- */
+function buildConfigJSON(){
+  var cfg = {
+    title: (DATA.header&&DATA.header.title)||"",
+    number: (DATA.header&&DATA.header.number)||"",
+    machine: (DATA.header&&DATA.header.machine)||"",
+    switch_off_p1: (DATA.header&&DATA.header.switch_off_p1)||"",
+    switch_off_p2: (DATA.header&&DATA.header.switch_off_p2)||"",
+    attenuators: (DATA.header&&DATA.header.attenuators)||"",
+    sensorNames: DATA.sensorNames||[],
+    general: DATA.general||[],
+    sensor: DATA.sensor||[],
+    additional_cut: DATA.ac||[],
+    reference_holes: DATA.settings||[],
+    settings_sh_control: DATA.settings2||[],
+    pbh: DATA.pbh||[],
+    bridges: DATA.bridges||[],
+    distance: DATA.dist||[],
+    barcode_mode: DATA.bc_mode||[],
+    barcode_printer: DATA.bc_printer||[],
+    barcode_flags: DATA.bc_flags||[],
+    project: DATA.project||[],
+    id_comments: DATA.idcomments||[],
+    evaluation: DATA.eval_kv||[],
+    evaluation_rows: DATA.eval_rows||[]
+  };
+  return JSON.stringify(cfg);
+}
+
+/* ---------- EDIT MODE: make all shown values editable ---------- */
+var EDIT_MODE=false;
+function applyEditMode(){
+  var panel=document.getElementById('panel');
+  var scope=document.querySelector('.machine');
+  if(!scope) return;
+  /* make value cells / boxes editable */
+  var sel=scope.querySelectorAll(".kv .v, table.rh td .box, .subt td, .bc-field, .rec-val, .mini");
+  sel.forEach(function(el){
+    if(EDIT_MODE){
+      el.setAttribute('contenteditable','true');
+      el.style.outline='1px dashed #b26a00';
+      el.style.background='#fff7ec';
+      if(!el._editBound){
+        el.addEventListener('blur', function(){ if(EDIT_MODE){ harvestEdits(); } });
+        el._editBound = true;
+      }
+    } else {
+      el.removeAttribute('contenteditable');
+      el.style.outline='';
+    }
+  });
+}
+/* Rebuild DATA from the edited on-screen values before saving */
+function harvestEdits(){
+  var scope=document.querySelector('.machine');
+  if(!scope) return;
+  /* header */
+  var t=document.getElementById('dr_title'); if(t) DATA.header.title=t.textContent.trim();
+  var n=document.getElementById('dr_number'); if(n) DATA.header.number=n.textContent.trim();
+  var p1=document.getElementById('so_p1'); if(p1) DATA.header.switch_off_p1=p1.textContent.trim();
+  var p2=document.getElementById('so_p2'); if(p2) DATA.header.switch_off_p2=p2.textContent.trim();
+  var at1=document.getElementById('attn'); if(at1) DATA.header.attenuators=at1.textContent.trim();
+  /* reference holes table (left) -> DATA.settings basic cols */
+  var rows=document.querySelectorAll('#rh_body tr');
+  rows.forEach(function(tr,idx){
+    if(DATA.settings[idx]){
+      var boxes=tr.querySelectorAll('td .box');
+      /* order: dist, amp, p1, pulses1, (ctrl pill), p2, pulses2, (load pill) */
+      if(boxes[0])DATA.settings[idx].dist=boxes[0].textContent.trim();
+      if(boxes[1])DATA.settings[idx].amp=boxes[1].textContent.trim();
+      if(boxes[2])DATA.settings[idx].p1=boxes[2].textContent.trim();
+      if(boxes[3])DATA.settings[idx].pulses1=boxes[3].textContent.trim();
+      if(boxes[4])DATA.settings[idx].p2=boxes[4].textContent.trim();
+      if(boxes[5])DATA.settings[idx].pulses2=boxes[5].textContent.trim();
+    }
+  });
+  /* current tab's kv/table edits: re-read the visible panel into the matching DATA arrays */
+  /* General kv */
+  var activeTab=document.querySelector('.tab.active');
+  var tabName=activeTab?activeTab.getAttribute('data-tab'):'';
+  var kvEls=document.querySelectorAll('#panel .kv');
+  /* We map kv edits generically: match by label text into the relevant arrays */
+  function updateArrayByLabel(arr){
+    if(!arr) return;
+    kvEls.forEach(function(kv){
+      var k=kv.querySelector('.k'), v=kv.querySelector('.v');
+      if(k&&v){ var lbl=k.textContent.trim(), val=v.textContent.trim();
+        for(var i=0;i<arr.length;i++){ if(arr[i][0]===lbl){ arr[i][1]=val; } }
+      }
+    });
+  }
+  updateArrayByLabel(DATA.general);
+  updateArrayByLabel(DATA.ac);
+  updateArrayByLabel(DATA.eval_kv);
+  /* SH2 signal rows live inside general — updateArrayByLabel(DATA.general) already covers them */
+
+  /* ALL per-tab subt tables: harvest generically based on the active tab */
+  var subts=document.querySelectorAll('#panel .subt');
+  subts.forEach(function(subt){
+    var trs=subt.querySelectorAll('tr');
+    /* SH1 (per-hole SH cols) writes back into DATA.settings sh fields */
+    if(tabName==='SH1'){
+      for(var r=1;r<trs.length && (r-1)<DATA.settings.length;r++){
+        var td=trs[r].querySelectorAll('td');
+        var s=DATA.settings[r-1];
+        if(td[1])s.shactive=td[1].textContent.trim();
+        if(td[2])s.numrh=td[2].textContent.trim();
+        if(td[3])s.distsh=td[3].textContent.trim();
+        if(td[4])s.numsh=td[4].textContent.trim();
+        if(td[5])s.shpower=td[5].textContent.trim();
+        if(td[6])s.shdc=td[6].textContent.trim();
+        if(td[7])s.shpulses=td[7].textContent.trim();
+      }
+    }
+    else if(tabName==='SH2'){
+      for(var r2=1;r2<trs.length && (r2-1)<DATA.settings2.length;r2++){
+        var td2=trs[r2].querySelectorAll('td');
+        for(var c2=0;c2<td2.length && c2<DATA.settings2[r2-1].length;c2++){ DATA.settings2[r2-1][c2]=td2[c2].textContent.trim(); }
+      }
+    }
+    else if(tabName==='PBH'){
+      for(var r3=1;r3<trs.length && (r3-1)<DATA.pbh.length;r3++){
+        var td3=trs[r3].querySelectorAll('td');
+        for(var c3=0;c3<td3.length && c3<DATA.pbh[r3-1].length;c3++){ DATA.pbh[r3-1][c3]=td3[c3].textContent.trim(); }
+      }
+    }
+    else if(tabName==='Bridges'){
+      for(var r4=1;r4<trs.length && (r4-1)<DATA.bridges.length;r4++){
+        var td4=trs[r4].querySelectorAll('td');
+        for(var c4=0;c4<td4.length && c4<DATA.bridges[r4-1].length;c4++){ DATA.bridges[r4-1][c4]=td4[c4].textContent.trim(); }
+      }
+    }
+    else if(tabName==='Distance'){
+      for(var r5=1;r5<trs.length && (r5-1)<DATA.dist.length;r5++){
+        var td5=trs[r5].querySelectorAll('td');
+        for(var c5=0;c5<td5.length && c5<DATA.dist[r5-1].length;c5++){ DATA.dist[r5-1][c5]=td5[c5].textContent.trim(); }
+      }
+    }
+    else if(tabName==='Sensor'){
+      for(var r6=1;r6<trs.length && (r6-1)<DATA.sensor.length;r6++){
+        var td6=trs[r6].querySelectorAll('td');
+        /* col0=param(label), col1=val1, col2=val2 */
+        if(td6[1])DATA.sensor[r6-1][1]=td6[1].textContent.trim();
+        if(td6[2])DATA.sensor[r6-1][2]=td6[2].textContent.trim();
+      }
+    }
+  });
+}
+
+/* ---------- SAVE PDF then EXIT ---------- */
+var LOG_SAVE_WEBHOOK = "https://flow.zoho.com/896521609/flow/webhook/incoming?zapikey=1001.b6c8f1bb9592ee6236945c292490a20e.038b987f75e08c203f999d77a4a6d5a8&isdebug=false";
+var RAW_FILE_BYTES = null;   /* ArrayBuffer of the raw uploaded file (zip/pdf) */
+var RAW_FILE_NAME = "";      /* its filename */
+var RAW_MAX_BYTES = 8000000; /* 8MB guard */
+function abToBase64(buf){
+  var bytes = new Uint8Array(buf);
+  var bin = "";
+  var chunk = 0x8000;
+  for(var i=0;i<bytes.length;i+=chunk){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i+chunk));
+  }
+  return btoa(bin);
+}
+var DETAIL_URL = "https://creatorapp.zoho.com/sarathynds_saryam/jenoptik-logs/#Page:Reports_Detail_View?record_id=";
+async function onExitClick(){
+  if(!PDF_LOADED){ setStatus("Load a PDF first."); return; }
+  if(!LOG_ID){ setStatus("No Log ID. Open this viewer from a Log record (?logId=...)."); return; }
+  if(EDIT_MODE){ harvestEdits(); }
+  var json = buildConfigJSON();
+  var btn=document.getElementById('exitBtn'); if(btn){ btn.disabled=true; btn.textContent="Saving…"; }
+  setStatus("Saving to Log " + LOG_ID + " …");
+  var form = new URLSearchParams();
+  form.append("logId", LOG_ID);
+  form.append("config", btoa(unescape(encodeURIComponent(json))));
+  var rawSent = false;
+  var dbg = "";
+  if(RAW_FILE_BYTES && RAW_FILE_NAME){
+    dbg = "raw=" + RAW_FILE_NAME + " (" + RAW_FILE_BYTES.byteLength + " bytes)";
+    if(RAW_FILE_BYTES.byteLength <= RAW_MAX_BYTES){
+      try{
+        var b64 = abToBase64(RAW_FILE_BYTES);
+        form.append("rawName", RAW_FILE_NAME);
+        form.append("rawData", b64);
+        rawSent = true;
+        dbg = dbg + " -> sending b64 len=" + b64.length;
+      }catch(be){ rawSent = false; dbg = dbg + " -> b64 ERROR " + be; }
+    } else {
+      dbg = dbg + " -> TOO LARGE (skip)";
+    }
+  } else {
+    dbg = "NO raw file captured";
+  }
+  setStatus("Saving… " + dbg);
+  try{
+    await fetch(LOG_SAVE_WEBHOOK, { method:"POST", mode:"no-cors", body: form });
+  }catch(e){ }
+  if(rawSent){
+    setStatus("Saved config + raw file to Log " + LOG_ID + ". Returning to the report…");
+  } else if(RAW_FILE_BYTES && RAW_FILE_BYTES.byteLength > RAW_MAX_BYTES){
+    setStatus("Saved config to Log " + LOG_ID + ". Raw file too large to auto-save — upload it to Machine Raw Upload manually. Returning…");
+  } else {
+    setStatus("Saved config to Log " + LOG_ID + ". Returning to the report…");
+  }
+  document.getElementById('hint').textContent = "Configuration saved to Log record " + LOG_ID + ".";
+  setTimeout(function(){
+    var back = DETAIL_URL + LOG_ID;
+    try{
+      if(window.top && window.top!==window.self){ window.top.location.href = back; }
+      else { window.location.href = back; }
+    }catch(e){
+      window.location.href = back;
+    }
+  }, 3000);
+}
+var _xb=document.getElementById('exitBtn'); if(_xb) _xb.addEventListener('click', onExitClick);
+var _eb=document.getElementById('editBtn');
+if(_eb) _eb.addEventListener('click', function(){
+  if(!PDF_LOADED){ setStatus("Load a PDF first."); return; }
+  EDIT_MODE=!EDIT_MODE;
+  _eb.textContent = EDIT_MODE ? "Editing… (click to lock)" : "Edit Values";
+  _eb.style.background = EDIT_MODE ? "#8a4f00" : "#b26a00";
+  applyEditMode();
+  setStatus(EDIT_MODE ? "Edit mode ON — click any value to change it. Switch tabs to edit those too." : "Edit mode off.");
+});
+
+var LOG_ID = "";
+(function(){
+  var params=new URLSearchParams(location.search);
+  var recId=params.get('recId');
+  MACHINE_ID = params.get('machineId') || "";
+  LOG_ID = params.get('logId') || "";
+  if(LOG_ID){ setStatus("Log record: " + LOG_ID + " — upload a PDF, then Save Configuration."); }
+  else if(MACHINE_ID){ setStatus("Machine record: " + MACHINE_ID + " — upload a PDF, then Save."); }
+  if(recId){ autoLoadRecord(recId); }
+})();
+</script>
+</body>
+</html>

@@ -24,6 +24,7 @@
   h1{font-size:20px;font-weight:600;margin:0;line-height:1.15;}
   .sub{font-size:13px;color:var(--muted);margin-top:2px;}
   .grid{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start;}
+  .grid.viewonly{grid-template-columns:1fr;}
   .panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
     padding:18px 20px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
   .phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px;flex-wrap:wrap;}
@@ -50,6 +51,8 @@
   .btn-ghost{background:#fff;color:var(--ink);border-color:var(--border);}
   .btn-ghost:hover{border-color:#cfd6e2;}
   button:disabled{opacity:.45;cursor:not-allowed;}
+  .backlink{display:none;margin-top:6px;font-size:13px;color:#2563eb;text-decoration:none;font-weight:600;}
+  .backlink:hover{text-decoration:underline;}
   .canvas-box{position:relative;height:440px;}
   .empty{display:flex;align-items:center;justify-content:center;height:440px;text-align:center;
     color:var(--muted);font-size:13px;border:1px dashed var(--border);border-radius:10px;
@@ -64,12 +67,13 @@
     <div class="mark"></div>
     <div>
       <h1>Power Chart</h1>
+      <a id="backBtn" href="#" class="backlink">&larr; Back to report</a>
       <div class="sub" id="sub">Enter a power value for each percentage step, then generate the graph.</div>
     </div>
   </header>
 
-  <div class="grid">
-    <div class="panel">
+  <div class="grid" id="grid">
+    <div class="panel" id="inputPanel">
       <div class="phead">
         <h2>Power values</h2>
         <span class="count" id="count">0 / 10</span>
@@ -92,8 +96,8 @@
         <h2>Graph</h2>
         <div class="actions" style="margin:0;">
           <button class="btn-ghost" id="clearBtn">Clear</button>
-          <button class="btn-ghost" id="dlBtn" disabled>PNG</button>
-          <button class="btn-ghost" id="pdfBtn" disabled>PDF</button>
+          <button class="btn-ghost" id="dlPngBtn" disabled>Download PNG</button>
+          <button class="btn-ghost" id="dlBtn" disabled>Download PDF</button>
           <button class="btn-primary" id="genBtn">Generate graph</button>
         </div>
       </div>
@@ -110,8 +114,19 @@
   const STEPS = [10,20,30,40,50,60,70,80,90,100];
   const inputs = Array.from(document.querySelectorAll('input[data-pct]'));
   const params = new URLSearchParams(location.search);
-  const logId = params.get('logId') || params.get('recordId') || '';
-  if (logId) document.getElementById('sub').textContent = 'Log: ' + logId;
+  const recId = params.get('recId') || '';
+  const logId = params.get('logId') || params.get('recordId') || recId || '';
+  if (logId) document.getElementById('sub').textContent = 'Record: ' + logId;
+
+  const valsParam = params.get('vals');
+  const reportParam = params.get('report') || 'Service_Report';
+  const backUrl = "https://creatorapp.zoho.com/sarathynds_saryam/jenoptik-logs#Report:" + reportParam;
+  if (valsParam){
+    const arr = valsParam.split(',');
+    arr.forEach((v,i)=>{ if(inputs[i] && v!=='') inputs[i].value = v; });
+  }
+
+  const viewMode = params.get('view') === '1';
 
   let chart = null;
 
@@ -131,7 +146,8 @@
       el.classList.toggle('filled', has);
       if (has) filled++;
     });
-    document.getElementById('count').textContent = filled + ' / 10';
+    const c = document.getElementById('count');
+    if (c) c.textContent = filled + ' / 10';
     return filled;
   }
 
@@ -150,8 +166,8 @@
     const hint = document.getElementById('hint');
     const vals = inputs.map(el => el.value.trim() === '' ? null : Number(el.value));
     const filled = vals.filter(v => v !== null).length;
-    if (filled === 0){ hint.textContent = 'Enter at least one value first.'; return; }
-    hint.textContent = filled < 10 ? (filled + ' of 10 values entered — graph drawn from filled points.') : '';
+    if (filled === 0){ if(hint) hint.textContent = 'Enter at least one value first.'; return; }
+    if (hint) hint.textContent = filled < 10 ? (filled + ' of 10 values entered — graph drawn from filled points.') : '';
 
     document.getElementById('empty').style.display = 'none';
     const cv = document.getElementById('chart');
@@ -164,7 +180,7 @@
           borderColor:'#2563eb', backgroundColor:'rgba(6,182,212,.12)',
           borderWidth:2, fill:true, tension:.3,
           pointBackgroundColor:'#2563eb', pointRadius:4, pointHoverRadius:6 }] },
-      options:{ responsive:true, maintainAspectRatio:false,
+      options:{ responsive:true, maintainAspectRatio:false, animation:false,
         plugins:{ legend:{display:false},
           title:{display:!!logId, text: logId ? ('Power Chart — ' + logId) : '',
             color:'#1f2937', font:{family:'Inter',size:14,weight:'600'}} },
@@ -176,40 +192,68 @@
     };
     if (chart) chart.destroy();
     chart = new Chart(cv.getContext('2d'), cfg);
-    document.getElementById('dlBtn').disabled = false;
-    document.getElementById('pdfBtn').disabled = false;
+    chart.resize();
+    chart.update('none');
+    ['dlBtn','dlPngBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
   }
 
-  function download(){
-    if (!chart) return;
-    const a = document.createElement('a');
-    a.href = chart.toBase64Image('image/png', 1);
-    a.download = 'PowerChart' + (logId ? '_' + logId : '') + '.png';
-    a.click();
-  }
-
-  function downloadPDF(){
-    if (!chart) return;
-    if (!window.jspdf){ document.getElementById('hint').textContent = 'PDF library did not load.'; return; }
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation:'landscape', unit:'pt', format:'a4' });
-    const W = doc.internal.pageSize.getWidth();
-    doc.setFont('helvetica','bold'); doc.setFontSize(14);
-    doc.text('Power Chart' + (logId ? '  -  ' + logId : ''), 40, 42);
-    const img = chart.toBase64Image('image/png', 1);
-    const ratio = chart.height / chart.width;
-    const imgW = (W - 80) * 0.70, imgH = imgW * ratio;
-    doc.addImage(img, 'PNG', 40, 62, imgW, imgH);
-    let tx = 40 + imgW + 28, ty = 74;
-    doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.text('Values', tx, ty); ty += 18;
-    doc.setFont('helvetica','normal');
-    STEPS.forEach((p, i) => {
-      const v = inputs[i].value.trim() || '-';
-      doc.text(p + '%', tx, ty);
-      doc.text(String(v), tx + 64, ty);
-      ty += 17;
+  function captureChartPNG(){
+    return new Promise((resolve, reject) => {
+      if (!chart){ reject(new Error('no chart')); return; }
+      const cv = document.getElementById('chart');
+      if (!cv){ reject(new Error('no canvas')); return; }
+      chart.resize();
+      chart.update('none');
+      setTimeout(() => {
+        try{
+          const img = cv.toDataURL('image/png', 1.0);
+          if (!img || img === 'data:,' || img.length < 1000){ reject(new Error('empty')); return; }
+          resolve(img);
+        }catch(e){ reject(e); }
+      }, 250);
     });
-    doc.save('PowerChart' + (logId ? '_' + logId : '') + '.pdf');
+  }
+
+  async function downloadPDF(){
+    if (!chart){ alert('Please generate the graph first.'); return; }
+    const dl = document.getElementById('dlBtn');
+    if (dl){ dl.disabled = true; dl.textContent = 'Creating PDF…'; }
+    try{
+      const img = await captureChartPNG();
+      const jsPDFClass = window.jspdf && window.jspdf.jsPDF;
+      if (!jsPDFClass){ throw new Error('jsPDF not loaded'); }
+      const doc = new jsPDFClass({ orientation:'landscape', unit:'pt', format:'a4' });
+      doc.setFont('helvetica','bold'); doc.setFontSize(16);
+      doc.text('Power Chart' + (logId ? ' - ' + logId : ''), 40, 40);
+      doc.addImage(img, 'PNG', 40, 65, 500, 280);
+      let tx = 570, ty = 90;
+      doc.setFont('helvetica','bold'); doc.setFontSize(12);
+      doc.text('Values', tx, ty); ty += 22;
+      doc.setFont('helvetica','normal'); doc.setFontSize(10);
+      STEPS.forEach((p, i) => {
+        const v = inputs[i].value.trim() || '-';
+        doc.text(p + '%', tx, ty);
+        doc.text(String(v), tx + 70, ty);
+        ty += 18;
+      });
+      doc.save('PowerChart' + (logId ? '_' + logId : '') + '.pdf');
+    }catch(e){
+      console.error('PDF ERROR:', e);
+      alert('Could not create the PDF. The chart image could not be captured.');
+    }finally{
+      if (dl){ dl.disabled = false; dl.textContent = 'Download PDF'; }
+    }
+  }
+
+  async function downloadPNG(){
+    if (!chart){ alert('Please generate the graph first.'); return; }
+    try{
+      const img = await captureChartPNG();
+      const a = document.createElement('a');
+      a.href = img;
+      a.download = 'PowerChart' + (logId ? '_' + logId : '') + '.png';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }catch(e){ alert('Could not capture the chart image. Try Generate again.'); }
   }
 
   function clearAll(){
@@ -218,15 +262,36 @@
     if (chart){ chart.destroy(); chart = null; }
     document.getElementById('chart').style.display = 'none';
     document.getElementById('empty').style.display = 'flex';
-    document.getElementById('dlBtn').disabled = true;
-    document.getElementById('pdfBtn').disabled = true;
-    document.getElementById('hint').textContent = '';
+    ['dlBtn','dlPngBtn'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = true; });
+    const hint = document.getElementById('hint'); if (hint) hint.textContent = '';
   }
 
-  document.getElementById('genBtn').addEventListener('click', generate);
-  document.getElementById('dlBtn').addEventListener('click', download);
-  document.getElementById('pdfBtn').addEventListener('click', downloadPDF);
-  document.getElementById('clearBtn').addEventListener('click', clearAll);
+  const wire = (id, fn) => { const b = document.getElementById(id); if (b) b.addEventListener('click', fn); };
+  wire('genBtn', generate);
+  wire('dlBtn', downloadPDF);
+  wire('dlPngBtn', downloadPNG);
+  wire('clearBtn', clearAll);
+
+  updateCount();
+
+  if (recId){
+    const bb = document.getElementById('backBtn');
+    if (bb){ bb.href = backUrl; bb.style.display = 'inline-block'; }
+  }
+
+  if (viewMode){
+    document.getElementById('sub').textContent = logId ? ('Record: ' + logId) : 'Power Chart';
+    const ip = document.getElementById('inputPanel');
+    if (ip) ip.style.display = 'none';
+    document.getElementById('grid').classList.add('viewonly');
+    ['genBtn','clearBtn','dlBtn','dlPngBtn'].forEach(id => {
+      const b = document.getElementById(id); if (b) b.style.display = 'none';
+    });
+  }
+
+  if (valsParam){
+    window.addEventListener('load', () => { generate(); });
+  }
 </script>
 </body>
 </html>
